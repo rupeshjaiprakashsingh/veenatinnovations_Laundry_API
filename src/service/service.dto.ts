@@ -97,7 +97,7 @@ export class CreateProductDto {
   @IsNotEmpty()
   name!: string;
 
-  @ApiProperty({ example: "👕" })
+  @ApiProperty({ example: '👕' })
   @IsString()
   @IsNotEmpty()
   emoji!: string;
@@ -114,7 +114,7 @@ export class UpdateProductDto {
   @IsOptional()
   name?: string;
 
-  @ApiProperty({ example: "👕", required: false })
+  @ApiProperty({ example: '👕', required: false })
   @IsString()
   @IsOptional()
   emoji?: string;
@@ -136,7 +136,7 @@ export class CreateServicePriceDto {
   @IsNotEmpty()
   productId!: number;
 
-  @ApiProperty({ example: "400001" })
+  @ApiProperty({ example: '400001' })
   @IsString()
   @IsNotEmpty()
   pincode!: string;
@@ -163,7 +163,7 @@ export class UpdateServicePriceDto {
   @IsOptional()
   productId?: number;
 
-  @ApiProperty({ example: "400001", required: false })
+  @ApiProperty({ example: '400001', required: false })
   @IsString()
   @IsOptional()
   pincode?: string;
@@ -172,6 +172,40 @@ export class UpdateServicePriceDto {
   @IsNumber()
   @IsOptional()
   price?: number;
+
+  @ApiProperty({ example: true, required: false })
+  @IsBoolean()
+  @IsOptional()
+  isActive?: boolean;
+}
+
+export class BulkPincodePricingDto {
+  @ApiProperty({ example: '421103', description: 'Target pincode to configure for services and products' })
+  @IsString()
+  @IsNotEmpty()
+  pincode!: string;
+
+  @ApiProperty({ example: '421104', required: false, description: 'Optional previous pincode when editing/correcting a mistyped pincode' })
+  @IsString()
+  @IsOptional()
+  previousPincode?: string;
+
+  @ApiProperty({ example: 10, description: 'Percentage increase (+10) or decrease (-10) relative to DEFAULT/base price' })
+  @IsNumber()
+  percentageChange!: number;
+
+  @ApiProperty({ example: [1, 2, 3], required: false, description: 'Selected service IDs (omit or empty for all active services)' })
+  @IsOptional()
+  serviceIds?: number[];
+
+  @ApiProperty({ example: [1, 2, 3], required: false, description: 'Selected product IDs (omit or empty for all active products)' })
+  @IsOptional()
+  productIds?: number[];
+
+  @ApiProperty({ example: 'DEFAULT', required: false, description: 'Reference base pincode (defaults to DEFAULT)' })
+  @IsString()
+  @IsOptional()
+  basePincode?: string;
 
   @ApiProperty({ example: true, required: false })
   @IsBoolean()

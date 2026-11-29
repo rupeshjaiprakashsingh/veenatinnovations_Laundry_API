@@ -8,6 +8,7 @@ import {
   CreateServiceDto, UpdateServiceDto,
   CreateProductDto, UpdateProductDto,
   CreateServicePriceDto, UpdateServicePriceDto,
+  BulkPincodePricingDto,
 } from './service.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -68,6 +69,24 @@ export class ServiceController {
   @ApiOperation({ summary: 'Get list of all service prices (Admin only)' })
   findAllServicePrices() {
     return this.serviceService.findAllServicePrices();
+  }
+
+  @Post('admin/prices/bulk-pincode')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SuperAdmin', 'BranchManager')
+  @ApiOperation({ summary: 'Bulk create or update service prices for a pincode with percentage adjustment' })
+  applyBulkPincodePricing(@Body() dto: BulkPincodePricingDto) {
+    return this.serviceService.applyBulkPincodePricing(dto);
+  }
+
+  @Delete('admin/prices/pincode/:pincode')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('SuperAdmin', 'BranchManager')
+  @ApiOperation({ summary: 'Delete all service price rules for a specific pincode' })
+  removePincodePrices(@Param('pincode') pincode: string) {
+    return this.serviceService.removePincodePrices(pincode);
   }
 
   @Post('admin/prices')

@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, OnModuleInit } from '@nestjs/common';
 import { ServiceRepository } from '../common/repositories/laundry.repositories';
 import { PrismaService } from '../common/prisma/prisma.service';
 import {
@@ -8,7 +8,20 @@ import {
   UpdateProductDto,
   CreateServicePriceDto,
   UpdateServicePriceDto,
+  BulkPincodePricingDto,
 } from './service.dto';
+
+/**
+ * Pure helper: calculates new item price after applying a positive or negative percentage adjustment.
+ * e.g. basePrice=100, +10% => 110; basePrice=100, -10% => 90; basePrice=15, +10% => 16.5.
+ */
+export function calculateAdjustedPrice(basePrice: number, percentageChange: number): number {
+  const safeBase = Number(basePrice) > 0 ? Number(basePrice) : 15;
+  const pct = Number(percentageChange) || 0;
+  const raw = safeBase * (1 + pct / 100);
+  const rounded = Math.round(raw * 100) / 100;
+  return Math.max(1, rounded);
+}
 
 @Injectable()
 export class ServiceService implements OnModuleInit {
@@ -334,6 +347,170 @@ export class ServiceService implements OnModuleInit {
     return this.prisma.servicePrice.delete({
       where: { id }
     });
+  }
+
+  /**
+   * Bulk creates or updates service price rules for a pincode across selected (or all)
+   * Services and Products by applying a percentage increase (+) or decrease (-) to the
+   * DEFAULT / base price of each item. Also supports renaming/correcting a previous pincode.
+   */
+  async applyBulkPincodePricing(dto: BulkPincodePricingDto) {
+    const pincode = (dto.pincode || '').trim().toUpperCase();
+    if (!pincode) {
+      throw new BadRequestException('Pincode is required');
+    }
+
+    const percentageChange = Number(dto.percentageChange ?? 0);
+    if (Number.isNaN(percentageChange) || percentageChange <= -100) {
+      throw new BadRequestException('Percentage change must be greater than -100%');
+    }
+
+    const previousPincode = dto.previousPincode ? dto.previousPincode.trim().toUpperCase() : '';
+    const basePincode = (dto.basePincode || 'DEFAULT').trim().toUpperCase() || 'DEFAULT';
+    const isActive = dto.isActive !== undefined ? Boolean(dto.isActive) : true;
+
+    const allServices = await this.prisma.service.findMany({
+      where: { isActive: true },
+      orderBy: { id: 'asc' },
+    });
+    const allProducts = await this.prisma.product.findMany({
+      where: { isActive: true },
+      orderBy: { id: 'asc' },
+    });
+
+    const selectedServiceIds =
+      Array.isArray(dto.serviceIds) && dto.serviceIds.length > 0
+        ? new Set(dto.serviceIds.map(Number))
+        : null;
+    const selectedProductIds =
+      Array.isArray(dto.productIds) && dto.productIds.length > 0
+        ? new Set(dto.productIds.map(Number))
+        : null;
+
+    const targetServices = selectedServiceIds
+      ? allServices.filter((s) => selectedServiceIds.has(s.id))
+      : allServices;
+    const targetProducts = selectedProductIds
+      ? allProducts.filter((p) => selectedProductIds.has(p.id))
+      : allProducts;
+
+    if (targetServices.length === 0 || targetProducts.length === 0) {
+      throw new BadRequestException('Please select at least one active service and one active product');
+    }
+
+    // Load all existing price rules for basePincode, target pincode, and optional previousPincode
+    const relevantPincodes = Array.from(
+      new Set([basePincode, pincode, ...(previousPincode ? [previousPincode] : [])]),
+    );
+    const existingPrices = await this.prisma.servicePrice.findMany({
+      where: {
+        pincode: { in: relevantPincodes },
+      },
+    });
+
+    const basePriceMap = new Map<string, number>();
+    const targetExistingMap = new Map<string, { id: number; price: number }>();
+    const prevExistingMap = new Map<string, { id: number; price: number }>();
+
+    for (const rule of existingPrices) {
+      const rulePin = (rule.pincode || '').trim().toUpperCase();
+      const key = `${rule.serviceId}_${rule.productId}`;
+      if (rulePin === basePincode) {
+        basePriceMap.set(key, rule.price);
+      }
+      if (rulePin === pincode) {
+        targetExistingMap.set(key, { id: rule.id, price: rule.price });
+      }
+      if (previousPincode && rulePin === previousPincode) {
+        prevExistingMap.set(key, { id: rule.id, price: rule.price });
+      }
+    }
+
+    // If Admin renamed a mistyped pincode (e.g. 421104 -> 421103), remove the old mistyped pincode rules first
+    let deletedPreviousCount = 0;
+    if (previousPincode && previousPincode !== pincode && previousPincode !== 'DEFAULT') {
+      const delRes = await this.prisma.servicePrice.deleteMany({
+        where: { pincode: { equals: previousPincode, mode: 'insensitive' } },
+      });
+      deletedPreviousCount = delRes.count;
+    }
+
+    let createdCount = 0;
+    let updatedCount = 0;
+
+    for (const service of targetServices) {
+      for (const product of targetProducts) {
+        const key = `${service.id}_${product.id}`;
+        // Determine base reference price: DEFAULT price -> previousPincode price -> current target price -> service.price
+        const referenceBasePrice =
+          basePriceMap.get(key) ??
+          prevExistingMap.get(key)?.price ??
+          targetExistingMap.get(key)?.price ??
+          (service.price > 0 ? service.price : 15);
+
+        const adjustedPrice = calculateAdjustedPrice(referenceBasePrice, percentageChange);
+        const existingTarget = targetExistingMap.get(key);
+
+        if (existingTarget) {
+          await this.prisma.servicePrice.update({
+            where: { id: existingTarget.id },
+            data: {
+              price: adjustedPrice,
+              pincode,
+              isActive,
+            },
+          });
+          updatedCount++;
+        } else {
+          await this.prisma.servicePrice.create({
+            data: {
+              serviceId: service.id,
+              productId: product.id,
+              pincode,
+              price: adjustedPrice,
+              isActive,
+            },
+          });
+          createdCount++;
+        }
+      }
+    }
+
+    return {
+      pincode,
+      previousPincode: previousPincode || undefined,
+      percentageChange,
+      servicesCount: targetServices.length,
+      productsCount: targetProducts.length,
+      totalRulesApplied: createdCount + updatedCount,
+      createdCount,
+      updatedCount,
+      deletedPreviousCount,
+    };
+  }
+
+  /**
+   * Deletes all price rules for a specific pincode so Admin can easily remove a pincode added by mistake.
+   */
+  async removePincodePrices(pincode: string) {
+    const targetPincode = (pincode || '').trim().toUpperCase();
+    if (!targetPincode) {
+      throw new BadRequestException('Pincode is required');
+    }
+    if (targetPincode === 'DEFAULT') {
+      throw new BadRequestException('Cannot delete DEFAULT base pricing rules');
+    }
+
+    const result = await this.prisma.servicePrice.deleteMany({
+      where: {
+        pincode: { equals: targetPincode, mode: 'insensitive' },
+      },
+    });
+
+    return {
+      pincode: targetPincode,
+      deletedCount: result.count,
+    };
   }
 
   // Check serviceability ONLY from Admin Panel database —

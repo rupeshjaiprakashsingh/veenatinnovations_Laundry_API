@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { ServiceService } from './service.service';
+import { BadRequestException } from '@nestjs/common';
+import { ServiceService, calculateAdjustedPrice } from './service.service';
 import { ServiceRepository } from '../common/repositories/laundry.repositories';
 import { PrismaService } from '../common/prisma/prisma.service';
 
@@ -31,6 +32,7 @@ describe('ServiceService (Pricing Rule & Serviceability Unit Tests)', () => {
         update: jest.fn(),
         upsert: jest.fn(),
         delete: jest.fn(),
+        deleteMany: jest.fn(),
       },
       laundryShop: {
         findFirst: jest.fn(),
@@ -203,6 +205,97 @@ describe('ServiceService (Pricing Rule & Serviceability Unit Tests)', () => {
 
       const res = await service.checkServiceability('421103');
       expect(res).toEqual({ serviceable: true });
+    });
+  });
+
+  describe('Bulk Pincode Pricing & Percentage Adjustment (applyBulkPincodePricing & removePincodePrices)', () => {
+    it('calculates positive and negative percentage price adjustments accurately', () => {
+      expect(calculateAdjustedPrice(100, 10)).toBe(110);
+      expect(calculateAdjustedPrice(100, -15)).toBe(85);
+      expect(calculateAdjustedPrice(15, 10)).toBe(16.5);
+      expect(calculateAdjustedPrice(15, -10)).toBe(13.5);
+      expect(calculateAdjustedPrice(50, 0)).toBe(50);
+    });
+
+    it('bulk creates and updates all selected services and products for a pincode (e.g. 421103) with +10% or -10%', async () => {
+      prismaMock.service.findMany.mockResolvedValue([
+        { id: 1, serviceName: 'Steam Press', price: 15, isActive: true },
+        { id: 2, serviceName: 'Dry Cleaning', price: 100, isActive: true },
+      ]);
+      prismaMock.product.findMany.mockResolvedValue([
+        { id: 10, name: 'Shirt', emoji: '👔', isActive: true },
+        { id: 20, name: 'Saree', emoji: '🥻', isActive: true },
+      ]);
+      prismaMock.servicePrice.findMany.mockResolvedValue([
+        { id: 1, serviceId: 1, productId: 10, pincode: 'DEFAULT', price: 20 },
+        { id: 2, serviceId: 1, productId: 20, pincode: 'DEFAULT', price: 40 },
+        { id: 3, serviceId: 2, productId: 10, pincode: 'DEFAULT', price: 100 },
+        { id: 4, serviceId: 2, productId: 20, pincode: 'DEFAULT', price: 200 },
+        // One rule already exists for 421103
+        { id: 99, serviceId: 1, productId: 10, pincode: '421103', price: 20 },
+      ]);
+      prismaMock.servicePrice.create.mockImplementation(({ data }) => Promise.resolve({ id: 200, ...data }));
+      prismaMock.servicePrice.update.mockImplementation(({ where, data }) => Promise.resolve({ id: where.id, ...data }));
+
+      const res = await service.applyBulkPincodePricing({
+        pincode: ' 421103 ',
+        percentageChange: 10, // +10%
+      });
+
+      expect(res.pincode).toBe('421103');
+      expect(res.totalRulesApplied).toBe(4);
+      expect(res.updatedCount).toBe(1);
+      expect(res.createdCount).toBe(3);
+
+      // Existing rule (Steam Press + Shirt: DEFAULT 20 -> +10% = 22) updated
+      expect(prismaMock.servicePrice.update).toHaveBeenCalledWith({
+        where: { id: 99 },
+        data: { price: 22, pincode: '421103', isActive: true },
+      });
+
+      // Created rules (+10%: 40->44, 100->110, 200->220)
+      expect(prismaMock.servicePrice.create).toHaveBeenCalledWith({
+        data: { serviceId: 1, productId: 20, pincode: '421103', price: 44, isActive: true },
+      });
+      expect(prismaMock.servicePrice.create).toHaveBeenCalledWith({
+        data: { serviceId: 2, productId: 10, pincode: '421103', price: 110, isActive: true },
+      });
+      expect(prismaMock.servicePrice.create).toHaveBeenCalledWith({
+        data: { serviceId: 2, productId: 20, pincode: '421103', price: 220, isActive: true },
+      });
+    });
+
+    it('supports negative percentage (-20%) and renaming a mistyped pincode (421104 -> 421103)', async () => {
+      prismaMock.service.findMany.mockResolvedValue([{ id: 1, serviceName: 'Dry Clean', price: 100, isActive: true }]);
+      prismaMock.product.findMany.mockResolvedValue([{ id: 10, name: 'Shirt', emoji: '👔', isActive: true }]);
+      prismaMock.servicePrice.findMany.mockResolvedValue([
+        { id: 1, serviceId: 1, productId: 10, pincode: 'DEFAULT', price: 100 },
+      ]);
+      prismaMock.servicePrice.deleteMany.mockResolvedValue({ count: 1 });
+      prismaMock.servicePrice.create.mockImplementation(({ data }) => Promise.resolve({ id: 300, ...data }));
+
+      const res = await service.applyBulkPincodePricing({
+        pincode: '421103',
+        previousPincode: '421104',
+        percentageChange: -20, // -20% (100 -> 80)
+      });
+
+      expect(prismaMock.servicePrice.deleteMany).toHaveBeenCalledWith({
+        where: { pincode: { equals: '421104', mode: 'insensitive' } },
+      });
+      expect(prismaMock.servicePrice.create).toHaveBeenCalledWith({
+        data: { serviceId: 1, productId: 10, pincode: '421103', price: 80, isActive: true },
+      });
+      expect(res.deletedPreviousCount).toBe(1);
+    });
+
+    it('deletes all rules for a specific pincode and protects DEFAULT rules from deletion', async () => {
+      prismaMock.servicePrice.deleteMany.mockResolvedValue({ count: 31 });
+
+      const delRes = await service.removePincodePrices('421103');
+      expect(delRes).toEqual({ pincode: '421103', deletedCount: 31 });
+
+      await expect(service.removePincodePrices('DEFAULT')).rejects.toThrow(BadRequestException);
     });
   });
 });

@@ -335,12 +335,14 @@ model Referral {
 }
 
 model Banner {
-  id          Int      @id @default(autoincrement())
-  title       String
-  imageUrl    String
-  isActive    Boolean  @default(true)
-  createdDate DateTime @default(now())
-  updatedDate DateTime @updatedAt
+  id           Int      @id @default(autoincrement())
+  title        String
+  subtitle     String?
+  imageUrl     String
+  displayOrder Int      @default(1)
+  isActive     Boolean  @default(true)
+  createdDate  DateTime @default(now())
+  updatedDate  DateTime @updatedAt
 
   @@map("banners")
 }

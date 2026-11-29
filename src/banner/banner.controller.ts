@@ -5,7 +5,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { extname, join } from 'path';
-import { existsSync, mkdirSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync } from 'fs';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiConsumes } from '@nestjs/swagger';
 import { BannerService } from './banner.service';
 import { CreateBannerDto, UpdateBannerDto } from './banner.dto';
@@ -65,6 +65,16 @@ export class BannerController {
       throw new BadRequestException('No image file provided');
     }
     const relativeUrl = `/uploads/banners/${file.filename}`;
+    try {
+      if (file.path && existsSync(file.path)) {
+        const buffer = readFileSync(file.path);
+        const mimeType = file.mimetype || 'image/jpeg';
+        const dataUrl = `data:${mimeType};base64,${buffer.toString('base64')}`;
+        return { imageUrl: dataUrl, fileUrl: relativeUrl };
+      }
+    } catch {
+      // Fallback to relative path if reading file buffer fails
+    }
     return { imageUrl: relativeUrl };
   }
 

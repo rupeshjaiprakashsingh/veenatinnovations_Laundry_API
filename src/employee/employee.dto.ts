@@ -1,4 +1,4 @@
-import { IsOptional, IsString, IsEmail, IsNumber, IsBoolean } from 'class-validator';
+import { IsOptional, IsString, IsEmail, IsNumber, IsBoolean, MinLength } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
 export class UpdateEmployeeDto {
@@ -17,15 +17,21 @@ export class UpdateEmployeeDto {
   @IsOptional()
   email?: string;
 
+  @ApiProperty({ example: 'newPassword123', required: false, description: 'New password (min 6 characters) if changing password' })
+  @IsString()
+  @MinLength(6)
+  @IsOptional()
+  password?: string;
+
   @ApiProperty({ example: 'SuperAdmin', required: false })
   @IsString()
   @IsOptional()
   role?: string;
 
-  @ApiProperty({ example: 1, required: false })
+  @ApiProperty({ example: 1, required: false, nullable: true })
   @IsNumber()
   @IsOptional()
-  branchId?: number;
+  branchId?: number | null;
 
   @ApiProperty({ example: true, required: false })
   @IsBoolean()

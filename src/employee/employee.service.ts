@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import * as bcrypt from 'bcrypt';
 import { EmployeeRepository } from '../common/repositories/laundry.repositories';
 import { UpdateEmployeeDto } from './employee.dto';
 
@@ -23,31 +24,76 @@ export class EmployeeService {
   async update(id: number, updateEmployeeDto: UpdateEmployeeDto) {
     await this.findOne(id); // Throws if not found
 
-    if (updateEmployeeDto.email) {
+    const dataToUpdate: Record<string, any> = {};
+
+    if (updateEmployeeDto.fullName !== undefined) {
+      const fullNameTrimmed = updateEmployeeDto.fullName.trim();
+      if (!fullNameTrimmed) {
+        throw new BadRequestException('Full name cannot be empty');
+      }
+      dataToUpdate.fullName = fullNameTrimmed;
+    }
+
+    if (updateEmployeeDto.email !== undefined) {
+      const emailTrimmed = updateEmployeeDto.email.trim();
+      if (!emailTrimmed) {
+        throw new BadRequestException('Email address cannot be empty');
+      }
       const existing = await this.employeeRepository.findAll({
         where: {
-          email: updateEmployeeDto.email,
+          email: emailTrimmed,
           NOT: { id },
         },
       });
       if (existing.length > 0) {
         throw new BadRequestException('Employee with this email already exists');
       }
+      dataToUpdate.email = emailTrimmed;
     }
 
-    if (updateEmployeeDto.mobileNumber) {
+    if (updateEmployeeDto.mobileNumber !== undefined) {
+      const mobileTrimmed = updateEmployeeDto.mobileNumber.trim();
+      if (!mobileTrimmed) {
+        throw new BadRequestException('Mobile number cannot be empty');
+      }
       const existing = await this.employeeRepository.findAll({
         where: {
-          mobileNumber: updateEmployeeDto.mobileNumber,
+          mobileNumber: mobileTrimmed,
           NOT: { id },
         },
       });
       if (existing.length > 0) {
         throw new BadRequestException('Employee with this mobile number already exists');
       }
+      dataToUpdate.mobileNumber = mobileTrimmed;
     }
 
-    return this.employeeRepository.update(id, updateEmployeeDto);
+    if (updateEmployeeDto.password !== undefined) {
+      const rawPassword = updateEmployeeDto.password.trim();
+      if (rawPassword.length > 0) {
+        if (rawPassword.length < 6) {
+          throw new BadRequestException('Password must be at least 6 characters long');
+        }
+        dataToUpdate.password = await bcrypt.hash(rawPassword, 10);
+      }
+    }
+
+    if (updateEmployeeDto.role !== undefined) {
+      dataToUpdate.role = updateEmployeeDto.role;
+    }
+
+    if (updateEmployeeDto.branchId !== undefined) {
+      dataToUpdate.branchId =
+        updateEmployeeDto.branchId && Number(updateEmployeeDto.branchId) > 0
+          ? Number(updateEmployeeDto.branchId)
+          : null;
+    }
+
+    if (updateEmployeeDto.isActive !== undefined) {
+      dataToUpdate.isActive = updateEmployeeDto.isActive;
+    }
+
+    return this.employeeRepository.update(id, dataToUpdate as any);
   }
 
   async remove(id: number) {

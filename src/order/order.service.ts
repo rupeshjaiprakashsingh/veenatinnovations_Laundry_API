@@ -1008,7 +1008,7 @@ export class OrderService implements OnModuleInit {
   }
 
   async findAll() {
-    const orders = await this.orderRepository.findAll({
+    const queryArgs = {
       include: {
         customer: true,
         branch: true,
@@ -1019,7 +1019,16 @@ export class OrderService implements OnModuleInit {
         statusHistory: { orderBy: { createdDate: 'asc' } },
       },
       orderBy: { createdDate: 'desc' },
-    });
+    };
+    let orders: any[];
+    try {
+      orders = await this.orderRepository.findAll(queryArgs);
+    } catch (err: any) {
+      if ((this.prisma as any)?.ensureSchemaColumns) {
+        await (this.prisma as any).ensureSchemaColumns();
+      }
+      orders = await this.orderRepository.findAll(queryArgs);
+    }
     return Promise.all(orders.map(async order => {
       const reconciledOrder = await this.reconcileLegacyCreditPaymentStatus(order);
       return this.enrichOrderWithBillingDetails(reconciledOrder);

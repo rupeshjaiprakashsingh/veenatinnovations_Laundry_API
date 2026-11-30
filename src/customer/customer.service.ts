@@ -14,18 +14,28 @@ export class CustomerService implements OnModuleInit {
 
   async onModuleInit() {
     try {
-      await this.prisma.$executeRawUnsafe(`
-        ALTER TABLE "customers" ADD COLUMN IF NOT EXISTS "bagsAssigned" INTEGER NOT NULL DEFAULT 0;
-        ALTER TABLE "customers" ADD COLUMN IF NOT EXISTS "bagNotes" TEXT;
-      `);
-      this.logger.log('Customer bagsAssigned and bagNotes columns verified.');
+      if ((this.prisma as any)?.$executeRawUnsafe) {
+        await this.prisma.$executeRawUnsafe(
+          `ALTER TABLE "customers" ADD COLUMN IF NOT EXISTS "bagsAssigned" INTEGER NOT NULL DEFAULT 0`,
+        );
+        await this.prisma.$executeRawUnsafe(
+          `ALTER TABLE "customers" ADD COLUMN IF NOT EXISTS "bagNotes" TEXT`,
+        );
+        this.logger.log('Customer bagsAssigned and bagNotes columns verified.');
+      }
     } catch (e: any) {
       this.logger.warn(`Could not auto-migrate customer bag columns: ${e?.message}`);
     }
   }
 
   async findAll() {
-    const customers = await this.customerRepository.findAll();
+    let customers: any[];
+    try {
+      customers = await this.customerRepository.findAll();
+    } catch (err: any) {
+      await this.onModuleInit();
+      customers = await this.customerRepository.findAll();
+    }
     return Promise.all(
       customers.map(async (c) => {
         // Default to false — customer has no pincode or no configured service

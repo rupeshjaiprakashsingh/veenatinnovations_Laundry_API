@@ -19,9 +19,11 @@ export class LegalService implements OnModuleInit {
           "createdDate" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
           "updatedDate" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
           CONSTRAINT "legal_contents_pkey" PRIMARY KEY ("id")
-        );
-        CREATE UNIQUE INDEX IF NOT EXISTS "legal_contents_key_key" ON "legal_contents"("key");
+        )
       `);
+      await this.prisma.$executeRawUnsafe(
+        `CREATE UNIQUE INDEX IF NOT EXISTS "legal_contents_key_key" ON "legal_contents"("key")`,
+      );
       await this.seedDefaultsIfEmpty();
       this.logger.log('LegalContent table verified and initialized.');
     } catch (e: any) {

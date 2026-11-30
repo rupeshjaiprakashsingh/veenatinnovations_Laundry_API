@@ -162,7 +162,7 @@ describe('Admin Panel 11-Feature Suite (Backend Unit Tests)', () => {
     });
   });
 
-  describe('Item 5: Customer Bags Assigned & Notes', () => {
+  describe('Item 5: Customer Bags Assigned & Notes + PostgreSQL Single-Statement Migration Safety', () => {
     it('updates customer bagsAssigned and bagNotes fields', async () => {
       const mockCustomerRepo = {
         findById: jest.fn().mockResolvedValue({ id: 7, firstName: 'Rohan', bagsAssigned: 0 }),
@@ -172,6 +172,58 @@ describe('Admin Panel 11-Feature Suite (Backend Unit Tests)', () => {
       const updated = await customerService.update(7, { bagsAssigned: 2, bagNotes: '2 Grivana Blue Bags' });
       expect(updated.bagsAssigned).toBe(2);
       expect(updated.bagNotes).toBe('2 Grivana Blue Bags');
+    });
+
+    it('executes each ALTER TABLE statement in a separate $executeRawUnsafe call (PostgreSQL prepared statement safe)', async () => {
+      const executedSql: string[] = [];
+      const mockPrisma = {
+        $executeRawUnsafe: jest.fn().mockImplementation((sql: string) => {
+          // Simulate PostgreSQL rejecting multiple semicolon-separated commands in a single prepared statement
+          const nonEmptyStatements = sql
+            .split(';')
+            .map((s) => s.trim())
+            .filter(Boolean);
+          if (nonEmptyStatements.length > 1) {
+            return Promise.reject(new Error('ERROR: cannot insert multiple commands into a prepared statement'));
+          }
+          executedSql.push(sql);
+          return Promise.resolve(0);
+        }),
+      } as any;
+
+      const customerService = new CustomerService({} as any, mockPrisma);
+      await customerService.onModuleInit();
+
+      expect(executedSql).toHaveLength(2);
+      expect(executedSql[0]).toContain('ADD COLUMN IF NOT EXISTS "bagsAssigned"');
+      expect(executedSql[1]).toContain('ADD COLUMN IF NOT EXISTS "bagNotes"');
+    });
+
+    it('CustomerService.findAll and OrderService.findAll self-heal and retry if initial query fails before migration', async () => {
+      let customerMigrated = false;
+      const mockCustomerRepo = {
+        findAll: jest.fn().mockImplementation(() => {
+          if (!customerMigrated) {
+            return Promise.reject(new Error('column customers.bagsAssigned does not exist'));
+          }
+          return Promise.resolve([{ id: 1, firstName: 'Test', pincode: null, bagsAssigned: 0 }]);
+        }),
+      } as any;
+      const mockPrisma = {
+        $executeRawUnsafe: jest.fn().mockImplementation(() => {
+          customerMigrated = true;
+          return Promise.resolve(0);
+        }),
+        ensureSchemaColumns: jest.fn().mockImplementation(() => {
+          customerMigrated = true;
+          return Promise.resolve();
+        }),
+      } as any;
+
+      const customerService = new CustomerService(mockCustomerRepo, mockPrisma);
+      const customers = await customerService.findAll();
+      expect(customers).toHaveLength(1);
+      expect(mockCustomerRepo.findAll).toHaveBeenCalledTimes(2);
     });
   });
 

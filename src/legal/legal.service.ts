@@ -31,6 +31,7 @@ export class LegalService implements OnModuleInit {
 
   private normalizeKey(key: string): string {
     const k = (key || '').toLowerCase().trim();
+    if (k.includes('closed') || k.includes('holiday')) return 'store-closed-dates';
     if (k.includes('privac')) return 'privacy-policy';
     if (k.includes('term')) return 'terms-of-use';
     if (k.includes('faq')) return 'faq';
@@ -162,6 +163,13 @@ export class LegalService implements OnModuleInit {
   }
 
   private getDefault(key: string): { title: string; content: string } {
+    if (key === 'store-closed-dates') {
+      return {
+        title: 'Store Closed Dates',
+        content: '[]',
+      };
+    }
+
     if (key === 'about-grivana') {
       return {
         title: 'About Grivana',

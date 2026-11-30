@@ -1,14 +1,28 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, OnModuleInit, Logger } from '@nestjs/common';
 import { CustomerRepository } from '../common/repositories/laundry.repositories';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { UpdateCustomerDto } from './customer.dto';
 
 @Injectable()
-export class CustomerService {
+export class CustomerService implements OnModuleInit {
+  private readonly logger = new Logger(CustomerService.name);
+
   constructor(
     private readonly customerRepository: CustomerRepository,
     private readonly prisma: PrismaService,
   ) {}
+
+  async onModuleInit() {
+    try {
+      await this.prisma.$executeRawUnsafe(`
+        ALTER TABLE "customers" ADD COLUMN IF NOT EXISTS "bagsAssigned" INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE "customers" ADD COLUMN IF NOT EXISTS "bagNotes" TEXT;
+      `);
+      this.logger.log('Customer bagsAssigned and bagNotes columns verified.');
+    } catch (e: any) {
+      this.logger.warn(`Could not auto-migrate customer bag columns: ${e?.message}`);
+    }
+  }
 
   async findAll() {
     const customers = await this.customerRepository.findAll();

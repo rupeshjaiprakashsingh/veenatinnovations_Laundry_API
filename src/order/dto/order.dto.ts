@@ -139,12 +139,18 @@ export class UpdateOrderStatusDto {
       'Picked Up',
       'Laundry',
       'Out For Delivery',
+      'Partially Delivered',
       'Delivered',
     ],
   })
   @IsString()
   @IsNotEmpty()
   orderStatus!: string;
+
+  @ApiProperty({ example: 'Ironing clothes delivered first; Dry-cleaned clothes pending', required: false })
+  @IsString()
+  @IsOptional()
+  notes?: string;
 }
 
 export class UpdatePaymentStatusDto {

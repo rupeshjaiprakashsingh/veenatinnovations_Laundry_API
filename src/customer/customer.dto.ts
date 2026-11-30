@@ -86,5 +86,15 @@ export class UpdateCustomerDto {
   @IsNumber()
   @IsOptional()
   lng?: number;
+
+  @ApiProperty({ example: 2, required: false, description: 'Number of laundry bags assigned to customer' })
+  @IsNumber()
+  @IsOptional()
+  bagsAssigned?: number;
+
+  @ApiProperty({ example: 'Bag #G-101, #G-102 given on pickup', required: false })
+  @IsString()
+  @IsOptional()
+  bagNotes?: string;
 }
 

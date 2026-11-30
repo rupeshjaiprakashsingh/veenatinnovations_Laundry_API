@@ -31,6 +31,8 @@ model Customer {
   resetToken         String?
   resetTokenExpires  DateTime?
   insuranceExpiry    DateTime?
+  bagsAssigned       Int             @default(0)
+  bagNotes           String?
   orders             Order[]
   pickupRequests     PickupRequest[]
   notifications      Notification[]

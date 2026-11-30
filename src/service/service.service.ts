@@ -86,16 +86,16 @@ export class ServiceService implements OnModuleInit {
         data: { isActive: false },
       });
 
-      // 2. Seed Standard Products if none exist
+      // 2. Seed Standard Products if none exist (without emojis per admin preference)
       const defaultProducts = [
-        { name: 'Shirt', emoji: '👔' },
-        { name: 'Pant', emoji: '👖' },
-        { name: 'T-Shirt', emoji: '👕' },
-        { name: 'Saree', emoji: '🥻' },
-        { name: 'Suit / Blazer', emoji: '🧥' },
-        { name: 'Kurta', emoji: '👘' },
-        { name: 'Bedsheet', emoji: '🛏️' },
-        { name: 'Curtain', emoji: '🪟' },
+        { name: 'Shirt', emoji: '' },
+        { name: 'Pant', emoji: '' },
+        { name: 'T-Shirt', emoji: '' },
+        { name: 'Saree', emoji: '' },
+        { name: 'Suit / Blazer', emoji: '' },
+        { name: 'Kurta', emoji: '' },
+        { name: 'Bedsheet', emoji: '' },
+        { name: 'Curtain', emoji: '' },
       ];
 
       for (const p of defaultProducts) {
@@ -107,6 +107,12 @@ export class ServiceService implements OnModuleInit {
           console.log(`[ServiceService] Seeded default product: ${p.name}`);
         }
       }
+
+      // 3. Clear any legacy emojis or placeholder dots from existing products
+      await this.prisma.product.updateMany({
+        where: { emoji: { not: '' } },
+        data: { emoji: '' },
+      });
     } catch (err: any) {
       console.warn('[ServiceService] Error initializing services/products:', err?.message);
     }
@@ -240,21 +246,28 @@ export class ServiceService implements OnModuleInit {
 
   // --- ADMIN PRODUCT CRUD ---
   async findAllProducts() {
-    return this.prisma.product.findMany({
+    const products = await this.prisma.product.findMany({
       orderBy: { name: 'asc' }
     });
+    return products.map(p => ({ ...p, emoji: '' }));
   }
 
   async createProduct(dto: CreateProductDto) {
     return this.prisma.product.create({
-      data: dto
+      data: {
+        name: dto.name.trim(),
+        emoji: '',
+        ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+      }
     });
   }
 
   async updateProduct(id: number, dto: UpdateProductDto) {
+    const data: Record<string, any> = { ...dto, emoji: '' };
+    if (dto.name !== undefined) data.name = dto.name.trim();
     return this.prisma.product.update({
       where: { id },
-      data: dto
+      data
     });
   }
 

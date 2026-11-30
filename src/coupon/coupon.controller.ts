@@ -26,11 +26,11 @@ export class CouponController {
     return this.couponService.validateCoupon(code, customerId);
   }
 
-  // --- ADMIN ENDPOINTS (SuperAdmin only) ---
+  // --- ADMIN ENDPOINTS ---
   @Post()
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('SuperAdmin')
+  @Roles('SuperAdmin', 'BranchManager', 'Employee')
   @ApiOperation({ summary: 'Create a new coupon' })
   create(@Body() dto: CreateCouponDto) {
     return this.couponService.create(dto);
@@ -39,7 +39,7 @@ export class CouponController {
   @Get()
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('SuperAdmin')
+  @Roles('SuperAdmin', 'BranchManager', 'Employee')
   @ApiOperation({ summary: 'Get all coupons' })
   findAll() {
     return this.couponService.findAll();
@@ -48,7 +48,7 @@ export class CouponController {
   @Get(':id')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('SuperAdmin')
+  @Roles('SuperAdmin', 'BranchManager', 'Employee')
   @ApiOperation({ summary: 'Get a coupon by ID' })
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.couponService.findOne(id);
@@ -57,7 +57,7 @@ export class CouponController {
   @Put(':id')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('SuperAdmin')
+  @Roles('SuperAdmin', 'BranchManager', 'Employee')
   @ApiOperation({ summary: 'Update a coupon' })
   update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateCouponDto) {
     return this.couponService.update(id, dto);
@@ -67,7 +67,7 @@ export class CouponController {
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('SuperAdmin')
-  @ApiOperation({ summary: 'Delete a coupon' })
+  @ApiOperation({ summary: 'Delete a coupon (SuperAdmin only)' })
   remove(@Param('id', ParseIntPipe) id: number) {
     return this.couponService.remove(id);
   }

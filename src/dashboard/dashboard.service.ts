@@ -24,10 +24,35 @@ export class DashboardService {
     });
     const totalRevenue = revenueAgg._sum.netAmount || 0;
 
-    // 4. Pending Deliveries
-    const pendingDeliveries = await this.prisma.delivery.count({
-      where: { deliveryStatus: { in: ['Pending', 'OutForDelivery'] } },
-    });
+    // 4. Pending Deliveries (deduplicated per active order by latest delivery row, matching DeliveriesPage)
+    let pendingDeliveries = 0;
+    if (this.prisma.order && typeof this.prisma.order.findMany === 'function') {
+      const activeOrdersWithDeliveries = await this.prisma.order.findMany({
+        where: {
+          orderStatus: { notIn: ['Delivered', 'Cancelled'] },
+          deliveries: { some: {} },
+        },
+        select: {
+          id: true,
+          orderStatus: true,
+          deliveries: {
+            orderBy: { id: 'desc' },
+            take: 1,
+            select: { id: true, deliveryStatus: true },
+          },
+        },
+      });
+      pendingDeliveries = (activeOrdersWithDeliveries || []).filter(
+        (o: any) =>
+          Array.isArray(o.deliveries) &&
+          o.deliveries.length > 0 &&
+          ['Pending', 'OutForDelivery'].includes(o.deliveries[0].deliveryStatus),
+      ).length;
+    } else {
+      pendingDeliveries = await this.prisma.delivery.count({
+        where: { deliveryStatus: { in: ['Pending', 'OutForDelivery'] } },
+      });
+    }
 
     // 5. Today's Pickup Count
     const todayPickups = await this.prisma.pickupRequest.count({

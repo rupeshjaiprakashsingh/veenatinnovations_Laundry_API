@@ -37,7 +37,7 @@ export class ServiceController {
   @Post('admin/products')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('SuperAdmin')
+  @Roles('SuperAdmin', 'BranchManager', 'Employee')
   @ApiOperation({ summary: 'Create a new product (Admin only)' })
   createProduct(@Body() dto: CreateProductDto) {
     return this.serviceService.createProduct(dto);
@@ -46,7 +46,7 @@ export class ServiceController {
   @Put('admin/products/:id')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('SuperAdmin')
+  @Roles('SuperAdmin', 'BranchManager', 'Employee')
   @ApiOperation({ summary: 'Update a product (Admin only)' })
   updateProduct(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateProductDto) {
     return this.serviceService.updateProduct(id, dto);
@@ -56,7 +56,7 @@ export class ServiceController {
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('SuperAdmin')
-  @ApiOperation({ summary: 'Delete a product (Admin only)' })
+  @ApiOperation({ summary: 'Delete a product (SuperAdmin only)' })
   removeProduct(@Param('id', ParseIntPipe) id: number) {
     return this.serviceService.removeProduct(id);
   }
@@ -74,7 +74,7 @@ export class ServiceController {
   @Post('admin/prices/bulk-pincode')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('SuperAdmin', 'BranchManager')
+  @Roles('SuperAdmin', 'BranchManager', 'Employee')
   @ApiOperation({ summary: 'Bulk create or update service prices for a pincode with percentage adjustment' })
   applyBulkPincodePricing(@Body() dto: BulkPincodePricingDto) {
     return this.serviceService.applyBulkPincodePricing(dto);
@@ -83,8 +83,8 @@ export class ServiceController {
   @Delete('admin/prices/pincode/:pincode')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('SuperAdmin', 'BranchManager')
-  @ApiOperation({ summary: 'Delete all service price rules for a specific pincode' })
+  @Roles('SuperAdmin')
+  @ApiOperation({ summary: 'Delete all service price rules for a specific pincode (SuperAdmin only)' })
   removePincodePrices(@Param('pincode') pincode: string) {
     return this.serviceService.removePincodePrices(pincode);
   }
@@ -92,7 +92,7 @@ export class ServiceController {
   @Post('admin/prices')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('SuperAdmin')
+  @Roles('SuperAdmin', 'BranchManager', 'Employee')
   @ApiOperation({ summary: 'Create a service price mapping (Admin only)' })
   createServicePrice(@Body() dto: CreateServicePriceDto) {
     return this.serviceService.createServicePrice(dto);
@@ -101,7 +101,7 @@ export class ServiceController {
   @Put('admin/prices/:id')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('SuperAdmin')
+  @Roles('SuperAdmin', 'BranchManager', 'Employee')
   @ApiOperation({ summary: 'Update a service price mapping (Admin only)' })
   updateServicePrice(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateServicePriceDto) {
     return this.serviceService.updateServicePrice(id, dto);
@@ -111,7 +111,7 @@ export class ServiceController {
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('SuperAdmin')
-  @ApiOperation({ summary: 'Delete a service price mapping (Admin only)' })
+  @ApiOperation({ summary: 'Delete a service price mapping (SuperAdmin only)' })
   removeServicePrice(@Param('id', ParseIntPipe) id: number) {
     return this.serviceService.removeServicePrice(id);
   }
@@ -155,7 +155,7 @@ export class ServiceController {
   @Get('admin/all')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('SuperAdmin')
+  @Roles('SuperAdmin', 'BranchManager', 'Employee')
   @ApiOperation({ summary: 'Get ALL services including inactive (Admin panel)' })
   findAllAdmin() {
     return this.serviceService.findAllAdmin();
@@ -164,8 +164,8 @@ export class ServiceController {
   @Put(':id')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('SuperAdmin')
-  @ApiOperation({ summary: 'Update service details (SuperAdmin only)' })
+  @Roles('SuperAdmin', 'BranchManager', 'Employee')
+  @ApiOperation({ summary: 'Update service details' })
   update(@Param('id', ParseIntPipe) id: number, @Body() updateServiceDto: UpdateServiceDto) {
     return this.serviceService.update(id, updateServiceDto);
   }

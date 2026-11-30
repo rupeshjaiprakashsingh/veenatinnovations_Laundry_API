@@ -97,10 +97,10 @@ export class CreateProductDto {
   @IsNotEmpty()
   name!: string;
 
-  @ApiProperty({ example: '👕' })
+  @ApiProperty({ example: '', required: false })
   @IsString()
-  @IsNotEmpty()
-  emoji!: string;
+  @IsOptional()
+  emoji?: string;
 
   @ApiProperty({ example: true, required: false })
   @IsBoolean()

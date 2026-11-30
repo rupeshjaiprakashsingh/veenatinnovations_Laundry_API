@@ -99,8 +99,8 @@ export class BannerController {
   @Delete(':id')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('SuperAdmin', 'BranchManager')
-  @ApiOperation({ summary: 'Delete a banner (Staff only)' })
+  @Roles('SuperAdmin')
+  @ApiOperation({ summary: 'Delete a banner (SuperAdmin only)' })
   remove(@Param('id', ParseIntPipe) id: number) {
     return this.bannerService.remove(id);
   }

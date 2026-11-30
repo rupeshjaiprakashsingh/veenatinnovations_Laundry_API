@@ -502,13 +502,21 @@ export class ServiceService implements OnModuleInit {
         ) {
           const existingDef = defaultExistingIdMap.get(key);
           if (existingDef) {
-            if (existingDef.price !== override.basePrice) {
-              await this.prisma.servicePrice.update({
-                where: { id: existingDef.id },
-                data: { price: override.basePrice, isActive: true },
+            await this.prisma.servicePrice.update({
+              where: { id: existingDef.id },
+              data: { price: override.basePrice, isActive: true },
+            });
+            if (typeof (this.prisma.servicePrice as any).updateMany === 'function') {
+              await (this.prisma.servicePrice as any).updateMany({
+                where: {
+                  serviceId: service.id,
+                  productId: product.id,
+                  pincode: { equals: basePincode, mode: 'insensitive' },
+                },
+                data: { price: override.basePrice, pincode: basePincode, isActive: true },
               });
-              defaultUpdatedCount++;
             }
+            defaultUpdatedCount++;
           } else {
             await this.prisma.servicePrice.create({
               data: {
@@ -538,6 +546,20 @@ export class ServiceService implements OnModuleInit {
               isActive,
             },
           });
+          if (typeof (this.prisma.servicePrice as any).updateMany === 'function') {
+            await (this.prisma.servicePrice as any).updateMany({
+              where: {
+                serviceId: service.id,
+                productId: product.id,
+                pincode: { equals: pincode, mode: 'insensitive' },
+              },
+              data: {
+                price: adjustedPrice,
+                pincode,
+                isActive,
+              },
+            });
+          }
           updatedCount++;
         } else {
           await this.prisma.servicePrice.create({

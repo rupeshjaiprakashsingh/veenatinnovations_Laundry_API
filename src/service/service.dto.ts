@@ -114,7 +114,7 @@ export class UpdateProductDto {
   @IsOptional()
   name?: string;
 
-  @ApiProperty({ example: '👕', required: false })
+  @ApiProperty({ example: '', required: false })
   @IsString()
   @IsOptional()
   emoji?: string;
@@ -211,4 +211,17 @@ export class BulkPincodePricingDto {
   @IsBoolean()
   @IsOptional()
   isActive?: boolean;
+
+  @ApiProperty({
+    required: false,
+    description: 'Optional per-item overrides for default/base price and/or final pincode price',
+  })
+  @IsOptional()
+  itemOverrides?: Array<{
+    serviceId: number;
+    productId: number;
+    basePrice?: number;
+    newPrice?: number;
+    updateDefault?: boolean;
+  }>;
 }

@@ -450,18 +450,83 @@ export class ServiceService implements OnModuleInit {
 
     let createdCount = 0;
     let updatedCount = 0;
+    let defaultUpdatedCount = 0;
+
+    const overridesMap = new Map<
+      string,
+      { basePrice?: number; newPrice?: number; updateDefault?: boolean }
+    >();
+    if (Array.isArray(dto.itemOverrides)) {
+      for (const ov of dto.itemOverrides) {
+        if (ov && ov.serviceId && ov.productId) {
+          overridesMap.set(`${Number(ov.serviceId)}_${Number(ov.productId)}`, {
+            basePrice: ov.basePrice !== undefined ? Number(ov.basePrice) : undefined,
+            newPrice: ov.newPrice !== undefined ? Number(ov.newPrice) : undefined,
+            updateDefault: ov.updateDefault,
+          });
+        }
+      }
+    }
+
+    // Track DEFAULT rule IDs too so we can update DEFAULT prices when basePrice is edited
+    const defaultExistingIdMap = new Map<string, { id: number; price: number }>();
+    for (const rule of existingPrices) {
+      const rulePin = (rule.pincode || '').trim().toUpperCase();
+      if (rulePin === basePincode) {
+        defaultExistingIdMap.set(`${rule.serviceId}_${rule.productId}`, {
+          id: rule.id,
+          price: rule.price,
+        });
+      }
+    }
 
     for (const service of targetServices) {
       for (const product of targetProducts) {
         const key = `${service.id}_${product.id}`;
-        // Determine base reference price: DEFAULT price -> previousPincode price -> current target price -> service.price
+        const override = overridesMap.get(key);
+
+        // Determine base reference price: override.basePrice -> DEFAULT price -> previousPincode price -> current target price -> service.price
         const referenceBasePrice =
+          (override?.basePrice !== undefined && override.basePrice > 0 ? override.basePrice : undefined) ??
           basePriceMap.get(key) ??
           prevExistingMap.get(key)?.price ??
           targetExistingMap.get(key)?.price ??
           (service.price > 0 ? service.price : 15);
 
-        const adjustedPrice = calculateAdjustedPrice(referenceBasePrice, percentageChange);
+        // If user edited the Default Price (override.basePrice) and target pincode is not already DEFAULT, also save it to DEFAULT rules
+        if (
+          override?.basePrice !== undefined &&
+          override.basePrice > 0 &&
+          override.updateDefault !== false &&
+          pincode !== basePincode
+        ) {
+          const existingDef = defaultExistingIdMap.get(key);
+          if (existingDef) {
+            if (existingDef.price !== override.basePrice) {
+              await this.prisma.servicePrice.update({
+                where: { id: existingDef.id },
+                data: { price: override.basePrice, isActive: true },
+              });
+              defaultUpdatedCount++;
+            }
+          } else {
+            await this.prisma.servicePrice.create({
+              data: {
+                serviceId: service.id,
+                productId: product.id,
+                pincode: basePincode,
+                price: override.basePrice,
+                isActive: true,
+              },
+            });
+            defaultUpdatedCount++;
+          }
+        }
+
+        const adjustedPrice =
+          override?.newPrice !== undefined && override.newPrice > 0
+            ? Math.round(Number(override.newPrice) * 100) / 100
+            : calculateAdjustedPrice(referenceBasePrice, percentageChange);
         const existingTarget = targetExistingMap.get(key);
 
         if (existingTarget) {
@@ -498,6 +563,7 @@ export class ServiceService implements OnModuleInit {
       totalRulesApplied: createdCount + updatedCount,
       createdCount,
       updatedCount,
+      defaultUpdatedCount,
       deletedPreviousCount,
     };
   }
